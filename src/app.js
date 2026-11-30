@@ -2,6 +2,8 @@ import express from "express";
 import conectaNaDatabase from "./config/dbConnect.js";
 import livrosRoutes from "./routes/livrosRoutes.js";
 import autoresRoutes from "./routes/autoresRoutes.js";
+import manipulador404 from "./middlewares/manipulador404.js";
+import manipuladorDeErros from "./middlewares/manipuladorDeErros.js";
 
 const conexao = await conectaNaDatabase();
 
@@ -22,5 +24,9 @@ app.get("/", (req, res) => {
 
 app.use(livrosRoutes);
 app.use(autoresRoutes);
+
+// a ordem importa: depois de todas as rotas
+app.use(manipulador404);
+app.use(manipuladorDeErros);
 
 export default app;
