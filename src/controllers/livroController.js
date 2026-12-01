@@ -18,7 +18,8 @@ class LivroController {
     }
 
     static async cadastrarLivro(req, res) {
-        const novoLivro = req.body;
+        // no Express 5, req.body fica undefined quando a requisição não traz corpo
+        const novoLivro = req.body ?? {};
         const autorEncontrado = await autor.findById(novoLivro.autor);
         if (!autorEncontrado) {
             return res.status(404).json({ message: "Autor não encontrado" });
@@ -29,7 +30,7 @@ class LivroController {
     }
 
     static async atualizarLivro(req, res) {
-        const livroAtualizado = await livro.findByIdAndUpdate(req.params.id, req.body, { new: true });
+        const livroAtualizado = await livro.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
         if (!livroAtualizado) {
             return res.status(404).json({ message: "Livro não encontrado" });
         }
@@ -46,6 +47,10 @@ class LivroController {
 
     static async listarLivrosPorEditora(req, res) {
         const editora = req.query.editora;
+        // um parâmetro repetido na URL chega como lista, por isso a checagem do tipo
+        if (typeof editora !== "string" || !editora.trim()) {
+            return res.status(400).json({ message: "Informe uma editora na busca" });
+        }
         const livrosPorEditora = await livro.find({ editora: editora });
         res.status(200).json(livrosPorEditora);
     }

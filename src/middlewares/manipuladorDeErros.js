@@ -11,8 +11,11 @@ function manipuladorDeErros(erro, req, res, next) {
     }
 
     if (erro instanceof mongoose.Error.ValidationError) {
-        const campos = Object.keys(erro.errors).join(", ");
-        return res.status(400).json({ message: `Dados inválidos nos campos: ${campos}` });
+        // erros de tipo vêm com texto em inglês, por isso são reescritos aqui
+        const detalhes = Object.values(erro.errors).map((e) =>
+            e.name === "CastError" ? `Valor inválido para o campo ${e.path}` : e.message
+        );
+        return res.status(400).json({ message: `Dados inválidos: ${detalhes.join("; ")}` });
     }
 
     // corpo da requisição com JSON mal formado (erro do express.json)

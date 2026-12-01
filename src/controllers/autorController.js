@@ -22,7 +22,7 @@ class AutorController {
     }
 
     static async atualizarAutor(req, res) {
-        const autorAtualizado = await autor.findByIdAndUpdate(req.params.id, req.body, { new: true });
+        const autorAtualizado = await autor.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
         if (!autorAtualizado) {
             return res.status(404).json({ message: "Autor não encontrado" });
         }
