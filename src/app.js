@@ -4,6 +4,7 @@ import livrosRoutes from "./routes/livrosRoutes.js";
 import autoresRoutes from "./routes/autoresRoutes.js";
 import manipulador404 from "./middlewares/manipulador404.js";
 import manipuladorDeErros from "./middlewares/manipuladorDeErros.js";
+import limitadorDeRequisicoes from "./middlewares/limitadorDeRequisicoes.js";
 
 const conexao = await conectaNaDatabase();
 
@@ -16,6 +17,8 @@ conexao.once("open", () => {
 });
 
 const app = express();
+// antes do express.json, para barrar o excesso sem precisar ler o corpo
+app.use(limitadorDeRequisicoes);
 app.use(express.json());
 
 app.get("/", (req, res) => {

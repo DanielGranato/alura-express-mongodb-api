@@ -2,7 +2,9 @@
 
 API REST para gerenciar **livros** e **autores**, desenvolvida durante o curso da Alura *Node.js: criando uma API Rest com Express e MongoDB*.
 
-O projeto cobre o CRUD completo das duas entidades, o relacionamento entre elas por meio de **documentos embutidos** (embedding) e a busca de livros por parâmetro de consulta (query string).
+O projeto cobre o CRUD completo das duas entidades, o relacionamento entre elas por meio de **documentos embutidos** (embedding), a busca de livros por parâmetro de consulta (query string), a validação de entrada, o tratamento centralizado de erros e o limite de requisições (rate limit).
+
+O projeto é somente a API e não tem interface de usuário. Para testar todas as rotas, use uma ferramenta como Postman, Insomnia ou Thunder Client.
 
 ## Tecnologias
 
@@ -10,6 +12,7 @@ O projeto cobre o CRUD completo das duas entidades, o relacionamento entre elas 
 - [Express 5](https://expressjs.com/)
 - [Mongoose](https://mongoosejs.com/)
 - [MongoDB Atlas](https://www.mongodb.com/atlas)
+- [express-rate-limit](https://www.npmjs.com/package/express-rate-limit)
 - [Nodemon](https://nodemon.io/) (ambiente de desenvolvimento)
 
 ## Estrutura do projeto
@@ -17,12 +20,16 @@ O projeto cobre o CRUD completo das duas entidades, o relacionamento entre elas 
 ```
 ├── server.js                  # Ponto de entrada: sobe o servidor na porta 3000
 └── src/
-    ├── app.js                 # Configura o Express, conecta ao banco e registra as rotas
+    ├── app.js                 # Configura o Express, conecta ao banco e registra rotas e middlewares
     ├── config/
     │   └── dbConnect.js       # Conexão com o MongoDB via Mongoose
     ├── models/
     │   ├── Autor.js           # Schema e model de autor (exporta também o autorSchema)
     │   └── Livro.js           # Schema e model de livro, com o autor embutido
+    ├── middlewares/
+    │   ├── limitadorDeRequisicoes.js  # Rate limit (429)
+    │   ├── manipulador404.js          # Rota não encontrada
+    │   └── manipuladorDeErros.js      # Tratamento centralizado de erros
     ├── controllers/
     │   ├── autorController.js
     │   └── livroController.js
@@ -31,7 +38,7 @@ O projeto cobre o CRUD completo das duas entidades, o relacionamento entre elas 
         └── livrosRoutes.js
 ```
 
-O fluxo de uma requisição segue o padrão **rota → controller → model → banco**.
+O fluxo de uma requisição segue o padrão **rate limit → rota → controller → model → banco**. Os erros das rotas são encaminhados ao middleware de erro.
 
 ## Como executar
 
@@ -142,6 +149,53 @@ O controller busca o autor pelo id e salva uma cópia dos dados dele dentro do l
 ```
 GET /livros/busca?editora=Companhia das Letras
 ```
+
+## Validação de entrada
+
+As regras são aplicadas no cadastro e na atualização (`runValidators: true`):
+
+| Campo           | Regra                                 |
+|-----------------|---------------------------------------|
+| `titulo`        | Obrigatório no cadastro e não vazio   |
+| `preco`         | Número maior ou igual a 0             |
+| `paginas`       | Número maior ou igual a 1             |
+| `nome` do autor | Obrigatório no cadastro e não vazio   |
+
+Os campos de texto têm os espaços do início e do fim removidos (`trim`). Na busca por editora, o parâmetro `editora` é obrigatório, não pode ser vazio e deve aparecer uma única vez.
+
+## Tratamento de erros
+
+As respostas de erro são em JSON, no formato `{ "message": "..." }`. Por usar o Express 5, os erros de funções `async` chegam ao middleware de erro sem `try/catch` nos controllers.
+
+| Status | Quando acontece                                                        |
+|--------|------------------------------------------------------------------------|
+| 400    | Id ou valor inválido, falha de validação, JSON mal formado ou busca sem editora |
+| 404    | Livro, autor ou rota não encontrados                                   |
+| 413    | Corpo da requisição grande demais                                      |
+| 429    | Limite de requisições excedido                                         |
+| 500    | Erro inesperado (o detalhe aparece só no log do servidor)              |
+
+Exemplo:
+
+```json
+{ "message": "Dados inválidos: O preço não pode ser negativo" }
+```
+
+## Rate limit
+
+Cada IP pode fazer até **100 requisições a cada 15 minutos**, somando todas as rotas. Acima disso, a API responde `429 Too Many Requests`:
+
+```json
+{ "message": "Muitas requisições. Tente novamente mais tarde" }
+```
+
+Os cabeçalhos `RateLimit` e `RateLimit-Policy` informam o limite, e o `Retry-After` indica, em segundos, quanto esperar após um `429`. Para mudar os valores, ajuste `limit` e `windowMs` em `src/middlewares/limitadorDeRequisicoes.js`.
+
+A contagem fica em memória e zera quando o servidor reinicia. Se a API for publicada atrás de um proxy, configure o `trust proxy` do Express.
+
+## Solução de problemas
+
+Se a conexão com o Atlas falhar com `MongooseServerSelectionError` (às vezes junto de `SSL alert number 80`), confira em **Network Access** se o seu IP atual está liberado.
 
 ## Relacionamento entre livro e autor
 
