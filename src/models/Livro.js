@@ -8,7 +8,12 @@ const livroSchema = new mongoose.Schema ({
     editora: { type: String, trim: true },
     preco: { type: Number, min: [0, "O preço não pode ser negativo"] },
     paginas: { type: Number, min: [1, "O livro precisa ter pelo menos 1 página"] },
-    autor: autorSchema
+    autor: autorSchema,
+    // preenchido somente pela rota de upload
+    capa: {
+        url: { type: String },
+        caminho: { type: String }
+    }
 }, { versionKey: false });
 
 const livro = mongoose.model("livros", livroSchema);
