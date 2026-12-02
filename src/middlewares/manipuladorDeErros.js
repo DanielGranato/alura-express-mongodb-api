@@ -19,6 +19,10 @@ function manipuladorDeErros(erro, req, res, next) {
         return res.status(400).json({ message: `Dados inválidos: ${detalhes.join("; ")}` });
     }
 
+    if (erro instanceof mongoose.Error.StrictModeError) {
+        return res.status(400).json({ message: `Campo não permitido: ${erro.path}` });
+    }
+
     if (erro instanceof multer.MulterError) {
         if (erro.code === "LIMIT_FILE_SIZE") {
             return res.status(413).json({ message: "A capa deve ter no máximo 2 MB" });
