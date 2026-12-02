@@ -1,8 +1,13 @@
 # API REST de Livraria — Node.js, Express e MongoDB
 
-API REST para gerenciar **livros** e **autores**, desenvolvida durante o curso da Alura *Node.js: criando uma API Rest com Express e MongoDB*.
+API REST para gerenciar **livros** e **autores**, com upload de capas.
 
-O projeto cobre o CRUD completo das duas entidades, o relacionamento entre elas por meio de **documentos embutidos** (embedding), a busca de livros por parâmetro de consulta (query string), a validação de entrada, o tratamento centralizado de erros e o limite de requisições (rate limit).
+A base do projeto (CRUD, Mongoose, relacionamento por embedding e busca por editora) foi desenvolvida no curso da Alura *Node.js: criando uma API Rest com Express e MongoDB*. Dos middlewares em diante, as funcionalidades são implementações próprias, a partir dos temas do curso de back end da UTN (veja [Créditos](#créditos)):
+
+- validação das requisições com **express-validator** e validação de schema no **Mongoose**;
+- tratamento centralizado de erros e resposta para rotas inexistentes;
+- limite de requisições (**rate limit**);
+- upload da capa do livro com **Multer** e armazenamento no **Supabase Storage**.
 
 O projeto é somente a API e não tem interface de usuário. Para testar todas as rotas, use uma ferramenta como Postman, Insomnia ou Thunder Client.
 
@@ -12,24 +17,34 @@ O projeto é somente a API e não tem interface de usuário. Para testar todas a
 - [Express 5](https://expressjs.com/)
 - [Mongoose](https://mongoosejs.com/)
 - [MongoDB Atlas](https://www.mongodb.com/atlas)
+- [express-validator](https://express-validator.github.io/)
 - [express-rate-limit](https://www.npmjs.com/package/express-rate-limit)
+- [Multer](https://www.npmjs.com/package/multer) (upload de arquivos)
+- [Supabase Storage](https://supabase.com/docs/guides/storage) (armazenamento das capas)
 - [Nodemon](https://nodemon.io/) (ambiente de desenvolvimento)
 
 ## Estrutura do projeto
 
 ```
-├── server.js                  # Ponto de entrada: sobe o servidor na porta 3000
+├── server.js                          # Ponto de entrada: sobe o servidor na porta 3000
 └── src/
-    ├── app.js                 # Configura o Express, conecta ao banco e registra rotas e middlewares
+    ├── app.js                         # Configura o Express, conecta ao banco e registra rotas e middlewares
     ├── config/
-    │   └── dbConnect.js       # Conexão com o MongoDB via Mongoose
+    │   ├── dbConnect.js               # Conexão com o MongoDB via Mongoose
+    │   └── supabase.js                # Cliente do Supabase (somente no back end)
     ├── models/
-    │   ├── Autor.js           # Schema e model de autor (exporta também o autorSchema)
-    │   └── Livro.js           # Schema e model de livro, com o autor embutido
+    │   ├── Autor.js                   # Schema e model de autor (exporta também o autorSchema)
+    │   └── Livro.js                   # Schema e model de livro, com o autor embutido e a capa
     ├── middlewares/
     │   ├── limitadorDeRequisicoes.js  # Rate limit (429)
+    │   ├── validacoes.js              # Regras do express-validator para cada rota
+    │   ├── uploadDeCapa.js            # Multer: recebe a imagem em memória (até 2 MB)
     │   ├── manipulador404.js          # Rota não encontrada
     │   └── manipuladorDeErros.js      # Tratamento centralizado de erros
+    ├── services/
+    │   └── armazenamentoDeCapas.js    # Envia e remove capas no Supabase Storage
+    ├── utils/
+    │   └── identificaImagem.js        # Confere o formato real da imagem pelos primeiros bytes
     ├── controllers/
     │   ├── autorController.js
     │   └── livroController.js
@@ -38,7 +53,7 @@ O projeto é somente a API e não tem interface de usuário. Para testar todas a
         └── livrosRoutes.js
 ```
 
-O fluxo de uma requisição segue o padrão **rate limit → rota → controller → model → banco**. Os erros das rotas são encaminhados ao middleware de erro.
+O fluxo de uma requisição segue o padrão **rate limit → validação → controller → model → banco**. Na rota de capa, o upload (Multer) entra entre a validação e o controller. Os erros são encaminhados ao middleware de erro.
 
 ## Como executar
 
@@ -46,6 +61,7 @@ O fluxo de uma requisição segue o padrão **rate limit → rota → controller
 
 - Node.js **20.12 ou superior** (o projeto usa `process.loadEnvFile()` para ler o `.env`)
 - Um cluster no MongoDB Atlas (ou uma instância local do MongoDB)
+- Um projeto no [Supabase](https://supabase.com/) com um bucket **público** para as capas (o plano gratuito basta)
 
 ### Passo a passo
 
@@ -61,11 +77,17 @@ npm install
 cp .env.example .env
 ```
 
-Edite o `.env` com a sua string de conexão:
+Edite o `.env` com os seus dados:
 
 ```env
 DB_CONNECTION_STRING=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/<database>
+
+SUPABASE_URL=https://<projeto>.supabase.co
+SUPABASE_SECRET_KEY=<chave secreta do projeto>
+SUPABASE_BUCKET=capas
 ```
+
+A `SUPABASE_SECRET_KEY` dá acesso total ao projeto no Supabase: ela deve ficar apenas no `.env` (que está no `.gitignore`) e nunca ir para o front end ou para o GitHub.
 
 ```bash
 # 4. Rodar em modo de desenvolvimento (reinicia a cada alteração)
@@ -88,7 +110,8 @@ A API fica disponível em `http://localhost:3000`.
 | GET    | `/livros/:id`                | Busca um livro pelo id           |
 | POST   | `/livros`                    | Cadastra um livro                |
 | PUT    | `/livros/:id`                | Atualiza um livro                |
-| DELETE | `/livros/:id`                | Exclui um livro                  |
+| DELETE | `/livros/:id`                | Exclui um livro (e a sua capa)   |
+| PUT    | `/livros/:id/capa`           | Envia ou troca a capa do livro   |
 
 ### Autores
 
@@ -150,16 +173,42 @@ O controller busca o autor pelo id e salva uma cópia dos dados dele dentro do l
 GET /livros/busca?editora=Companhia das Letras
 ```
 
+### Enviar a capa de um livro
+
+`PUT /livros/:id/capa`, com o corpo em **`multipart/form-data`** e um único campo do tipo arquivo chamado **`capa`** (JPEG, PNG ou WebP, até 2 MB). No Postman: **Body → form-data**, key `capa` com o tipo **File**.
+
+```json
+{
+  "message": "Capa enviada com sucesso",
+  "capa": {
+    "url": "https://<projeto>.supabase.co/storage/v1/object/public/capas/livros/<uuid>.png",
+    "caminho": "livros/<uuid>.png"
+  }
+}
+```
+
+- O formato é conferido pelos **primeiros bytes do arquivo**, e não pela extensão ou pelo tipo informado pelo cliente.
+- O nome do arquivo é gerado pela API (UUID).
+- Ao trocar a capa, a anterior é removida do Storage. Ao excluir o livro, a capa também é removida.
+- A capa só pode ser definida por essa rota: o campo `capa` é ignorado no cadastro e na atualização por JSON.
+
 ## Validação de entrada
 
-As regras são aplicadas no cadastro e na atualização (`runValidators: true`):
+A validação acontece em duas camadas:
 
-| Campo           | Regra                                 |
-|-----------------|---------------------------------------|
-| `titulo`        | Obrigatório no cadastro e não vazio   |
-| `preco`         | Número maior ou igual a 0             |
-| `paginas`       | Número maior ou igual a 1             |
-| `nome` do autor | Obrigatório no cadastro e não vazio   |
+1. **Na rota (express-validator):** confere a requisição antes de chegar ao controller. Se alguma regra falhar, a resposta é `400` com todas as mensagens.
+2. **No model (Mongoose):** confere os dados antes de salvar, inclusive nas atualizações (`runValidators: true`). Os schemas usam `strict: "throw"`, então campos que não existem no model geram erro em vez de serem descartados em silêncio.
+
+| Campo                  | Regras                                                   |
+|------------------------|----------------------------------------------------------|
+| `:id` (nas rotas)      | Precisa ser um ObjectId válido                           |
+| `titulo`               | Obrigatório no cadastro, texto não vazio, até 150 caracteres |
+| `editora`              | Texto não vazio, até 100 caracteres                      |
+| `preco`                | Número maior ou igual a 0                                |
+| `paginas`              | Número inteiro maior ou igual a 1                        |
+| `autor` (no cadastro)  | Id válido de um autor já cadastrado                      |
+| `nome` do autor        | Obrigatório no cadastro, entre 2 e 100 caracteres        |
+| `nacionalidade`        | Texto não vazio, até 60 caracteres                       |
 
 Os campos de texto têm os espaços do início e do fim removidos (`trim`). Na busca por editora, o parâmetro `editora` é obrigatório, não pode ser vazio e deve aparecer uma única vez.
 
@@ -169,9 +218,9 @@ As respostas de erro são em JSON, no formato `{ "message": "..." }`. Por usar o
 
 | Status | Quando acontece                                                        |
 |--------|------------------------------------------------------------------------|
-| 400    | Id ou valor inválido, falha de validação, JSON mal formado ou busca sem editora |
+| 400    | Id ou valor inválido, falha de validação, campo não permitido, JSON mal formado, busca sem editora ou capa ausente/em formato inválido |
 | 404    | Livro, autor ou rota não encontrados                                   |
-| 413    | Corpo da requisição grande demais                                      |
+| 413    | Corpo da requisição grande demais ou capa acima de 2 MB                |
 | 429    | Limite de requisições excedido                                         |
 | 500    | Erro inesperado (o detalhe aparece só no log do servidor)              |
 
@@ -208,4 +257,5 @@ A alternativa seria a **referência** (`ObjectId` + `ref` + `populate`), em que 
 
 ## Créditos
 
-Projeto desenvolvido a partir do curso da [Alura](https://www.alura.com.br/) sobre API REST com Node.js, Express e MongoDB.
+- **Base do projeto:** curso da [Alura](https://www.alura.com.br/) *Node.js: criando uma API Rest com Express e MongoDB* (CRUD de livros e autores, Mongoose, MongoDB Atlas, embedding do autor no livro e busca por editora).
+- **Implementações próprias**, a partir dos temas do curso de back end da UTN: middlewares de tratamento de erros e 404, rate limit, validação com express-validator e de schema no Mongoose, e upload de capas com Multer e Supabase Storage.
