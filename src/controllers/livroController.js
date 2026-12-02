@@ -95,12 +95,8 @@ class LivroController {
     }
 
     static async listarLivrosPorEditora(req, res) {
-        const editora = req.query.editora;
-        // um parâmetro repetido na URL chega como lista, por isso a checagem do tipo
-        if (typeof editora !== "string" || !editora.trim()) {
-            return res.status(400).json({ message: "Informe uma editora na busca" });
-        }
-        const livrosPorEditora = await livro.find({ editora: editora });
+        // a presença e o tipo da editora já foram validados na rota
+        const livrosPorEditora = await livro.find({ editora: req.query.editora });
         res.status(200).json(livrosPorEditora);
     }
 
