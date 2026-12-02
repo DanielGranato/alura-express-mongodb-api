@@ -1,13 +1,22 @@
 import express from "express";
 import LivroController from "../controllers/livroController.js";
+import uploadDeCapa from "../middlewares/uploadDeCapa.js";
+import {
+    validaId,
+    validaCadastroDeLivro,
+    validaAtualizacaoDeLivro,
+    validaBuscaPorEditora
+} from "../middlewares/validacoes.js";
 
 const routes = express.Router();
 
 routes.get("/livros", LivroController.listarLivros);
-routes.get("/livros/busca", LivroController.listarLivrosPorEditora);
-routes.get("/livros/:id",LivroController.listarLivroPorId);
-routes.post("/livros", LivroController.cadastrarLivro);
-routes.put("/livros/:id", LivroController.atualizarLivro);
-routes.delete("/livros/:id", LivroController.excluirLivro);
+routes.get("/livros/busca", validaBuscaPorEditora, LivroController.listarLivrosPorEditora);
+routes.get("/livros/:id", validaId, LivroController.listarLivroPorId);
+routes.post("/livros", validaCadastroDeLivro, LivroController.cadastrarLivro);
+routes.put("/livros/:id", validaAtualizacaoDeLivro, LivroController.atualizarLivro);
+routes.delete("/livros/:id", validaId, LivroController.excluirLivro);
+// o id é conferido antes do upload, para não ler o arquivo à toa
+routes.put("/livros/:id/capa", validaId, uploadDeCapa, LivroController.enviarCapaDoLivro);
 
 export default routes;

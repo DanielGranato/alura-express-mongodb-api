@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import multer from "multer";
 
 function manipuladorDeErros(erro, req, res, next) {
     // se a resposta já começou a ser enviada, o Express precisa encerrá-la
@@ -16,6 +17,17 @@ function manipuladorDeErros(erro, req, res, next) {
             e.name === "CastError" ? `Valor inválido para o campo ${e.path}` : e.message
         );
         return res.status(400).json({ message: `Dados inválidos: ${detalhes.join("; ")}` });
+    }
+
+    if (erro instanceof mongoose.Error.StrictModeError) {
+        return res.status(400).json({ message: `Campo não permitido: ${erro.path}` });
+    }
+
+    if (erro instanceof multer.MulterError) {
+        if (erro.code === "LIMIT_FILE_SIZE") {
+            return res.status(413).json({ message: "A capa deve ter no máximo 2 MB" });
+        }
+        return res.status(400).json({ message: "Envie apenas um arquivo, no campo 'capa'" });
     }
 
     // corpo da requisição com JSON mal formado (erro do express.json)
