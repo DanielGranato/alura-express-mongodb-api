@@ -3,13 +3,14 @@ import { autor } from "../models/Autor.js";
 import { enviarCapa, removerCapa } from "../services/armazenamentoDeCapas.js";
 import identificaImagem from "../utils/identificaImagem.js";
 
-// o cliente não pode definir a capa pelo JSON, nem com chaves como "capa.caminho"
-function semCapa(dados = {}) {
-    const ehCapa = (chave) => chave === "capa" || chave.startsWith("capa.");
+// remove do JSON o que o cliente não pode definir:
+// - a capa, que só muda pela rota de upload;
+// - chaves com ponto, como "capa.caminho" ou "autor.nome", que alteram só uma parte do campo;
+// - operadores do MongoDB, como $set e $rename.
+function semCamposProtegidos(dados = {}) {
     return Object.fromEntries(
         Object.entries(dados)
-            // bloqueia também operadores do MongoDB, como $set e $rename
-            .filter(([chave]) => !ehCapa(chave) && !chave.startsWith("$"))
+            .filter(([chave]) => chave !== "capa" && !chave.includes(".") && !chave.startsWith("$"))
     );
 }
 
@@ -31,7 +32,7 @@ class LivroController {
 
     static async cadastrarLivro(req, res) {
         // no Express 5, req.body fica undefined quando a requisição não traz corpo
-        const novoLivro = semCapa(req.body);
+        const novoLivro = semCamposProtegidos(req.body);
         const autorEncontrado = await autor.findById(novoLivro.autor);
         if (!autorEncontrado) {
             return res.status(404).json({ message: "Autor não encontrado" });
@@ -42,7 +43,18 @@ class LivroController {
     }
 
     static async atualizarLivro(req, res) {
-        const livroAtualizado = await livro.findByIdAndUpdate(req.params.id, semCapa(req.body), { new: true, runValidators: true });
+        const dados = semCamposProtegidos(req.body);
+
+        // se o autor foi enviado, vale a mesma regra do cadastro: o id precisa existir
+        if (dados.autor !== undefined) {
+            const autorEncontrado = await autor.findById(dados.autor);
+            if (!autorEncontrado) {
+                return res.status(404).json({ message: "Autor não encontrado" });
+            }
+            dados.autor = { ...autorEncontrado._doc };
+        }
+
+        const livroAtualizado = await livro.findByIdAndUpdate(req.params.id, dados, { new: true, runValidators: true });
         if (!livroAtualizado) {
             return res.status(404).json({ message: "Livro não encontrado" });
         }
