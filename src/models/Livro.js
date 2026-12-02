@@ -3,7 +3,6 @@ import { autorSchema } from "./Autor.js";
 
 
 const livroSchema = new mongoose.Schema ({
-    id: { type: mongoose.Schema.Types.ObjectId },
     titulo: {
         type: String,
         required: [true, "O título é obrigatório"],

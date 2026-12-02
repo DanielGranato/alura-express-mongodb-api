@@ -49,6 +49,9 @@ const validaAtualizacaoDeLivro = [
         .isFloat({ min: 0 }).withMessage("O preço deve ser um número maior ou igual a 0"),
     body("paginas").optional()
         .isInt({ min: 1 }).withMessage("As páginas devem ser um número inteiro maior ou igual a 1"),
+    // o autor é enviado como id, igual ao cadastro
+    body("autor").optional()
+        .isMongoId().withMessage("Informe um id de autor válido"),
     resultadoDaValidacao
 ];
 
