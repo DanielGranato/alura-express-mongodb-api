@@ -13,7 +13,7 @@ A base do projeto (CRUD, Mongoose, relacionamento por embedding e busca por edit
 
 Depois de concluídas as etapas acima, o projeto ganhou melhorias que **não estavam previstas no plano original**, a partir dos temas *buscas e filtros* e *paginação* do mesmo curso:
 
-- **Busca de livros por título** (parcial, sem diferenciar maiúsculas de minúsculas), que pode ser combinada com a busca por editora. ✅ Disponível.
+- **Busca de livros por título com expressão regular (regex)**: parcial e sem diferenciar maiúsculas de minúsculas, o que permite encontrar o livro digitando só uma palavra ou um pedaço dela. Pode ser combinada com a busca por editora. ✅ Disponível.
 - **Demais filtros e paginação das listagens.** 🚧 Em desenvolvimento: esta seção será atualizada conforme cada item for concluído.
 
 O projeto é somente a API e não tem interface de usuário. Para testar todas as rotas, use uma ferramenta como Postman, Insomnia ou Thunder Client.
@@ -183,11 +183,16 @@ GET /livros/busca?editora=Companhia das Letras
 GET /livros/busca?titulo=casmurro&editora=Companhia das Letras
 ```
 
-- **`titulo`:** busca **parcial** e sem diferenciar maiúsculas de minúsculas. `titulo=hobbit` encontra "O Hobbit". A diferença de acentos conta: `anéis` e `aneis` não são equivalentes.
+- **`titulo`:** usa **regex** (o operador `$regex` do MongoDB, com a opção `i`), o que torna a busca **parcial** e sem diferença entre maiúsculas e minúsculas. Uma única palavra já basta: `titulo=hobbit` e `titulo=HOBB` encontram "O Hobbit".
 - **`editora`:** comparação **exata**.
 - Com os dois filtros, o livro precisa atender aos dois ao mesmo tempo.
-- Os caracteres especiais do título (como `(`, `+` e `.`) valem como texto comum, e não como expressão regular.
 - Sem nenhum filtro, a resposta é `400`. Se nada for encontrado, a resposta é `200` com uma lista vazia.
+- O texto digitado é **escapado** antes de virar regex: caracteres como `(`, `+` e `.` valem como texto comum. Sem isso, o usuário poderia enviar um padrão que trave a consulta.
+
+Limitações atuais da busca por título:
+
+- Com **várias palavras**, elas precisam estar juntas e na mesma ordem: `senhor dos anéis` encontra "O Senhor dos Anéis", mas `senhor anéis` não.
+- A diferença de **acentos** conta: `anéis` e `aneis` não são equivalentes.
 
 ### Enviar a capa de um livro
 
