@@ -2,6 +2,8 @@ import livro from "../models/Livro.js";
 import { autor } from "../models/Autor.js";
 import { enviarCapa, removerCapa } from "../services/armazenamentoDeCapas.js";
 import identificaImagem from "../utils/identificaImagem.js";
+import { paginar } from "../utils/paginar.js";
+import { montarFiltro, montarOrdenacao } from "../utils/filtrosDeLivros.js";
 
 // remove do JSON o que o cliente não pode definir:
 // - a capa, que só muda pela rota de upload;
@@ -17,9 +19,14 @@ function semCamposProtegidos(dados = {}) {
 // No Express 5, erros de funções async vão direto para o middleware de erro
 class LivroController {
 
+    // Lista os livros com filtros, ordenação e paginação opcionais.
+    // Fluxo: a rota valida a URL (validacoes.js) → montamos o filtro e a ordem
+    // (filtrosDeLivros.js) → paginar() consulta o banco e devolve a página com os totais.
     static async listarLivros(req, res) {
-        const listaLivros = await livro.find({});
-        res.status(200).json(listaLivros);
+        const filtro = montarFiltro(req.query);
+        const ordenacao = montarOrdenacao(req.query);
+        const resultado = await paginar(livro, filtro, req.query, ordenacao);
+        res.status(200).json(resultado);
     }
 
     static async listarLivroPorId(req, res) {
@@ -106,10 +113,10 @@ class LivroController {
         res.status(200).json({ message: "Capa enviada com sucesso", capa });
     }
 
-    static async listarLivrosPorEditora(req, res) {
-        // a presença e o tipo da editora já foram validados na rota
-        const livrosPorEditora = await livro.find({ editora: req.query.editora });
-        res.status(200).json(livrosPorEditora);
+    // Mantida por compatibilidade com a rota /livros/busca. A diferença para a listagem
+    // está só na rota, que exige ao menos um filtro; a consulta em si é a mesma.
+    static async buscarLivros(req, res) {
+        return LivroController.listarLivros(req, res);
     }
 
 }

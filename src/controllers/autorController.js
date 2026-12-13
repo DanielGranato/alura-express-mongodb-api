@@ -1,11 +1,12 @@
 import { autor } from "../models/Autor.js";
+import { paginar } from "../utils/paginar.js";
 
 // No Express 5, erros de funções async vão direto para o middleware de erro
 class AutorController {
 
     static async listarAutores(req, res) {
-        const listaAutores = await autor.find({});
-        res.status(200).json(listaAutores);
+        const resultado = await paginar(autor, {}, req.query);
+        res.status(200).json(resultado);
     }
 
     static async listarAutorPorId(req, res) {
