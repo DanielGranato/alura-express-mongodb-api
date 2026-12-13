@@ -14,7 +14,10 @@ A base do projeto (CRUD, Mongoose, relacionamento por embedding e busca por edit
 Depois de concluídas as etapas acima, o projeto ganhou melhorias que **não estavam previstas no plano original**, a partir dos temas *buscas e filtros* e *paginação* do mesmo curso:
 
 - **Busca de livros por título com expressão regular (regex)**: parcial e sem diferenciar maiúsculas de minúsculas, o que permite encontrar o livro digitando só uma palavra ou um pedaço dela. Pode ser combinada com a busca por editora. ✅ Disponível.
-- **Demais filtros e paginação das listagens.** 🚧 Em desenvolvimento: esta seção será atualizada conforme cada item for concluído.
+- **Paginação das listagens** de livros e autores e dos resultados da busca, com `pagina` e `limite`. ✅ Disponível.
+- **Filtro por faixa de preço** (`precoMin` e `precoMax`) e **ordenação** dos livros por título, preço ou páginas. ✅ Disponível.
+
+Ficaram de fora, por terem pouco ganho para o tamanho do projeto, os filtros por faixa de páginas e por nome do autor. Eles podem ser acrescentados no futuro com a mesma estrutura.
 
 O projeto é somente a API e não tem interface de usuário. Para testar todas as rotas, use uma ferramenta como Postman, Insomnia ou Thunder Client.
 
@@ -52,7 +55,9 @@ O projeto é somente a API e não tem interface de usuário. Para testar todas a
     │   └── armazenamentoDeCapas.js    # Envia e remove capas no Supabase Storage
     ├── utils/
     │   ├── identificaImagem.js        # Confere o formato real da imagem pelos primeiros bytes
-    │   └── escapaRegex.js             # Escapa o texto da busca antes de virar expressão regular
+    │   ├── escapaRegex.js             # Escapa o texto da busca antes de virar expressão regular
+    │   ├── filtrosDeLivros.js         # Converte os parâmetros da URL em filtro e ordenação do MongoDB
+    │   └── paginar.js                 # Busca uma página de resultados e calcula o total de páginas
     ├── controllers/
     │   ├── autorController.js
     │   └── livroController.js
@@ -113,8 +118,8 @@ A API fica disponível em `http://localhost:3000`.
 
 | Método | Rota                                       | Descrição                                   |
 |--------|--------------------------------------------|---------------------------------------------|
-| GET    | `/livros`                                  | Lista todos os livros                       |
-| GET    | `/livros/busca?titulo=...&editora=...`     | Busca livros por título e/ou editora        |
+| GET    | `/livros`                                  | Lista os livros (filtros, ordenação e paginação opcionais) |
+| GET    | `/livros/busca?titulo=...&editora=...`     | Busca livros por título, editora ou preço (exige ao menos um filtro) |
 | GET    | `/livros/:id`                              | Busca um livro pelo id                      |
 | POST   | `/livros`                                  | Cadastra um livro                           |
 | PUT    | `/livros/:id`                              | Atualiza um livro                           |
@@ -125,7 +130,7 @@ A API fica disponível em `http://localhost:3000`.
 
 | Método | Rota            | Descrição               |
 |--------|-----------------|-------------------------|
-| GET    | `/autores`      | Lista todos os autores  |
+| GET    | `/autores?pagina=1&limite=10` | Lista os autores, com paginação |
 | GET    | `/autores/:id`  | Busca um autor pelo id  |
 | POST   | `/autores`      | Cadastra um autor       |
 | PUT    | `/autores/:id`  | Atualiza um autor       |
@@ -186,13 +191,77 @@ GET /livros/busca?titulo=casmurro&editora=Companhia das Letras
 - **`titulo`:** usa **regex** (o operador `$regex` do MongoDB, com a opção `i`), o que torna a busca **parcial** e sem diferença entre maiúsculas e minúsculas. Uma única palavra já basta: `titulo=hobbit` e `titulo=HOBB` encontram "O Hobbit".
 - **`editora`:** comparação **exata**.
 - Com os dois filtros, o livro precisa atender aos dois ao mesmo tempo.
-- Sem nenhum filtro, a resposta é `400`. Se nada for encontrado, a resposta é `200` com uma lista vazia.
+- Sem nenhum filtro (`titulo`, `editora`, `precoMin` ou `precoMax`), a resposta é `400`. Se nada for encontrado, a resposta é `200` com uma lista vazia.
 - O texto digitado é **escapado** antes de virar regex: caracteres como `(`, `+` e `.` valem como texto comum. Sem isso, o usuário poderia enviar um padrão que trave a consulta.
 
 Limitações atuais da busca por título:
 
 - Com **várias palavras**, elas precisam estar juntas e na mesma ordem: `senhor dos anéis` encontra "O Senhor dos Anéis", mas `senhor anéis` não.
 - A diferença de **acentos** conta: `anéis` e `aneis` não são equivalentes.
+
+### Filtro por preço e ordenação
+
+Os parâmetros abaixo funcionam em `GET /livros` e em `GET /livros/busca`, podem ser combinados entre si, com o `titulo` e a `editora` e com a paginação:
+
+```
+GET /livros?precoMin=20&precoMax=80
+GET /livros?ordenacao=preco:desc
+GET /livros/busca?titulo=senhor&precoMax=100&ordenacao=titulo:asc&pagina=1&limite=5
+```
+
+| Parâmetro   | Descrição                          | Valores aceitos                                   |
+|-------------|------------------------------------|---------------------------------------------------|
+| `precoMin`  | Preço mínimo (inclusive)           | Número maior ou igual a 0, aceita decimais        |
+| `precoMax`  | Preço máximo (inclusive)           | Número maior ou igual a 0, e não menor que o `precoMin` |
+| `ordenacao` | Campo e direção, no formato `campo:direcao` | Campos: `titulo`, `preco`, `paginas`. Direções: `asc` (padrão) e `desc` |
+
+**Como funciona o fluxo de uma listagem:**
+
+1. **Validação** (`validacoes.js`): cada parâmetro é conferido, e qualquer erro vira um `400` com todas as mensagens.
+2. **Filtro** (`montarFiltro`): `titulo`, `editora`, `precoMin` e `precoMax` viram o filtro do MongoDB. A faixa de preço usa `$gte` (maior ou igual) e `$lte` (menor ou igual).
+3. **Ordenação** (`montarOrdenacao`): `preco:desc` vira `{ preco: -1 }`.
+4. **Paginação** (`paginar`): aplica o filtro e a ordem, pula os itens das páginas anteriores e devolve a página pedida com os totais.
+
+**Observações:**
+
+- Só os campos `titulo`, `preco` e `paginas` aceitam ordenação. É uma lista fechada de propósito, e qualquer outro nome responde `400`.
+- Quando vários livros têm o mesmo valor no campo escolhido (o mesmo preço, por exemplo), o `_id` desempata. Assim a ordem é sempre a mesma e nenhum livro se repete ou some entre páginas.
+- Livros **sem preço** cadastrado não aparecem quando se usa `precoMin` ou `precoMax`.
+- A ordenação por `titulo` segue a ordem dos caracteres: letras maiúsculas vêm antes das minúsculas, e as letras acentuadas vêm depois das demais.
+- Os nomes dos parâmetros diferenciam maiúsculas de minúsculas: `ordenacao=PRECO` é recusado.
+
+### Paginação
+
+As listagens `GET /livros`, `GET /autores` e `GET /livros/busca` devolvem os resultados por **página**, e não mais todos de uma vez:
+
+```
+GET /livros?pagina=2&limite=5
+GET /livros/busca?titulo=casmurro&pagina=1&limite=20
+```
+
+| Parâmetro | Descrição                    | Padrão | Valores aceitos        |
+|-----------|------------------------------|--------|------------------------|
+| `pagina`  | Número da página             | 1      | Inteiro de 1 a 1.000.000 |
+| `limite`  | Quantidade de itens por página | 10   | Inteiro de 1 a 50      |
+
+Resposta:
+
+```json
+{
+  "dados": [ { "_id": "...", "titulo": "Dom Casmurro" } ],
+  "paginacao": {
+    "pagina": 2,
+    "limite": 5,
+    "total": 12,
+    "totalPaginas": 3
+  }
+}
+```
+
+- Os itens vêm ordenados pelo `_id`, para que a mesma consulta devolva sempre a mesma ordem e nenhum item se repita entre páginas.
+- Uma página além da última responde `200` com `dados` vazio. O `total` e o `totalPaginas` continuam corretos.
+- Valores inválidos (`pagina=0`, `limite=51`, texto, decimais ou parâmetro repetido) respondem `400`.
+- **Mudança de formato:** antes, essas listagens devolviam diretamente uma lista. Agora a lista fica no campo `dados`.
 
 ### Enviar a capa de um livro
 
@@ -231,7 +300,7 @@ A validação acontece em duas camadas:
 | `nome` do autor        | Obrigatório no cadastro, entre 2 e 100 caracteres        |
 | `nacionalidade`        | Texto não vazio, até 60 caracteres                       |
 
-Os campos de texto têm os espaços do início e do fim removidos (`trim`). Na busca (`/livros/busca`), é preciso informar ao menos um dos filtros, `titulo` ou `editora`. Cada filtro enviado não pode ser vazio, deve aparecer uma única vez e tem no máximo 150 caracteres.
+Os campos de texto têm os espaços do início e do fim removidos (`trim`). Na busca (`/livros/busca`), é preciso informar ao menos um dos filtros: `titulo`, `editora`, `precoMin` ou `precoMax`. Cada filtro de texto não pode ser vazio, deve aparecer uma única vez e tem no máximo 150 caracteres. Nas listagens de livros, os parâmetros de preço e de ordenação seguem as regras da seção [Filtro por preço e ordenação](#filtro-por-preço-e-ordenação). Em todas as listagens, `pagina` e `limite` devem ser inteiros dentro dos limites da seção [Paginação](#paginação).
 
 ## Tratamento de erros
 
@@ -280,4 +349,4 @@ A alternativa seria a **referência** (`ObjectId` + `ref` + `populate`), em que 
 
 - **Base do projeto:** curso da [Alura](https://www.alura.com.br/) *Node.js: criando uma API Rest com Express e MongoDB* (CRUD de livros e autores, Mongoose, MongoDB Atlas, embedding do autor no livro e busca por editora).
 - **Implementações próprias**, a partir dos temas do curso de back end da UTN: middlewares de tratamento de erros e 404, rate limit, validação com express-validator e de schema no Mongoose, e upload de capas com Multer e Supabase Storage.
-- **Melhorias não previstas no plano inicial**, também a partir dos temas do curso: busca de livros por título e, em desenvolvimento, demais filtros e paginação.
+- **Melhorias não previstas no plano inicial**, também a partir dos temas do curso: busca de livros por título, paginação das listagens, filtro por faixa de preço e ordenação.

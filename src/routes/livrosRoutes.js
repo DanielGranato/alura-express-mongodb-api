@@ -3,6 +3,7 @@ import LivroController from "../controllers/livroController.js";
 import uploadDeCapa from "../middlewares/uploadDeCapa.js";
 import {
     validaId,
+    validaListagemDeLivros,
     validaCadastroDeLivro,
     validaAtualizacaoDeLivro,
     validaBuscaDeLivros
@@ -10,7 +11,7 @@ import {
 
 const routes = express.Router();
 
-routes.get("/livros", LivroController.listarLivros);
+routes.get("/livros", validaListagemDeLivros, LivroController.listarLivros);
 routes.get("/livros/busca", validaBuscaDeLivros, LivroController.buscarLivros);
 routes.get("/livros/:id", validaId, LivroController.listarLivroPorId);
 routes.post("/livros", validaCadastroDeLivro, LivroController.cadastrarLivro);
