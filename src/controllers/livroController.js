@@ -2,6 +2,7 @@ import livro from "../models/Livro.js";
 import { autor } from "../models/Autor.js";
 import { enviarCapa, removerCapa } from "../services/armazenamentoDeCapas.js";
 import identificaImagem from "../utils/identificaImagem.js";
+import escapaRegex from "../utils/escapaRegex.js";
 
 // remove do JSON o que o cliente não pode definir:
 // - a capa, que só muda pela rota de upload;
@@ -106,10 +107,21 @@ class LivroController {
         res.status(200).json({ message: "Capa enviada com sucesso", capa });
     }
 
-    static async listarLivrosPorEditora(req, res) {
-        // a presença e o tipo da editora já foram validados na rota
-        const livrosPorEditora = await livro.find({ editora: req.query.editora });
-        res.status(200).json(livrosPorEditora);
+    static async buscarLivros(req, res) {
+        // a presença e o tipo dos filtros já foram validados na rota
+        const { titulo, editora } = req.query;
+        const filtro = {};
+
+        if (titulo !== undefined) {
+            // busca parcial, sem diferenciar maiúsculas de minúsculas
+            filtro.titulo = { $regex: escapaRegex(titulo.trim()), $options: "i" };
+        }
+        if (editora !== undefined) {
+            filtro.editora = editora.trim();
+        }
+
+        const livrosEncontrados = await livro.find(filtro);
+        res.status(200).json(livrosEncontrados);
     }
 
 }

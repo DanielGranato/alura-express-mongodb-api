@@ -9,6 +9,13 @@ A base do projeto (CRUD, Mongoose, relacionamento por embedding e busca por edit
 - limite de requisições (**rate limit**);
 - upload da capa do livro com **Multer** e armazenamento no **Supabase Storage**.
 
+### Melhorias além do plano inicial
+
+Depois de concluídas as etapas acima, o projeto ganhou melhorias que **não estavam previstas no plano original**, a partir dos temas *buscas e filtros* e *paginação* do mesmo curso:
+
+- **Busca de livros por título** (parcial, sem diferenciar maiúsculas de minúsculas), que pode ser combinada com a busca por editora. ✅ Disponível.
+- **Demais filtros e paginação das listagens.** 🚧 Em desenvolvimento: esta seção será atualizada conforme cada item for concluído.
+
 O projeto é somente a API e não tem interface de usuário. Para testar todas as rotas, use uma ferramenta como Postman, Insomnia ou Thunder Client.
 
 ## Tecnologias
@@ -44,7 +51,8 @@ O projeto é somente a API e não tem interface de usuário. Para testar todas a
     ├── services/
     │   └── armazenamentoDeCapas.js    # Envia e remove capas no Supabase Storage
     ├── utils/
-    │   └── identificaImagem.js        # Confere o formato real da imagem pelos primeiros bytes
+    │   ├── identificaImagem.js        # Confere o formato real da imagem pelos primeiros bytes
+    │   └── escapaRegex.js             # Escapa o texto da busca antes de virar expressão regular
     ├── controllers/
     │   ├── autorController.js
     │   └── livroController.js
@@ -103,15 +111,15 @@ A API fica disponível em `http://localhost:3000`.
 
 ### Livros
 
-| Método | Rota                         | Descrição                        |
-|--------|------------------------------|----------------------------------|
-| GET    | `/livros`                    | Lista todos os livros            |
-| GET    | `/livros/busca?editora=Nome` | Lista os livros de uma editora   |
-| GET    | `/livros/:id`                | Busca um livro pelo id           |
-| POST   | `/livros`                    | Cadastra um livro                |
-| PUT    | `/livros/:id`                | Atualiza um livro                |
-| DELETE | `/livros/:id`                | Exclui um livro (e a sua capa)   |
-| PUT    | `/livros/:id/capa`           | Envia ou troca a capa do livro   |
+| Método | Rota                                       | Descrição                                   |
+|--------|--------------------------------------------|---------------------------------------------|
+| GET    | `/livros`                                  | Lista todos os livros                       |
+| GET    | `/livros/busca?titulo=...&editora=...`     | Busca livros por título e/ou editora        |
+| GET    | `/livros/:id`                              | Busca um livro pelo id                      |
+| POST   | `/livros`                                  | Cadastra um livro                           |
+| PUT    | `/livros/:id`                              | Atualiza um livro                           |
+| DELETE | `/livros/:id`                              | Exclui um livro (e a sua capa)              |
+| PUT    | `/livros/:id/capa`                         | Envia ou troca a capa do livro              |
 
 ### Autores
 
@@ -167,11 +175,19 @@ O controller busca o autor pelo id e salva uma cópia dos dados dele dentro do l
 }
 ```
 
-### Buscar livros por editora
+### Buscar livros por título e editora
 
 ```
+GET /livros/busca?titulo=casmurro
 GET /livros/busca?editora=Companhia das Letras
+GET /livros/busca?titulo=casmurro&editora=Companhia das Letras
 ```
+
+- **`titulo`:** busca **parcial** e sem diferenciar maiúsculas de minúsculas. `titulo=hobbit` encontra "O Hobbit". A diferença de acentos conta: `anéis` e `aneis` não são equivalentes.
+- **`editora`:** comparação **exata**.
+- Com os dois filtros, o livro precisa atender aos dois ao mesmo tempo.
+- Os caracteres especiais do título (como `(`, `+` e `.`) valem como texto comum, e não como expressão regular.
+- Sem nenhum filtro, a resposta é `400`. Se nada for encontrado, a resposta é `200` com uma lista vazia.
 
 ### Enviar a capa de um livro
 
@@ -210,7 +226,7 @@ A validação acontece em duas camadas:
 | `nome` do autor        | Obrigatório no cadastro, entre 2 e 100 caracteres        |
 | `nacionalidade`        | Texto não vazio, até 60 caracteres                       |
 
-Os campos de texto têm os espaços do início e do fim removidos (`trim`). Na busca por editora, o parâmetro `editora` é obrigatório, não pode ser vazio e deve aparecer uma única vez.
+Os campos de texto têm os espaços do início e do fim removidos (`trim`). Na busca (`/livros/busca`), é preciso informar ao menos um dos filtros, `titulo` ou `editora`. Cada filtro enviado não pode ser vazio, deve aparecer uma única vez e tem no máximo 150 caracteres.
 
 ## Tratamento de erros
 
@@ -218,7 +234,7 @@ As respostas de erro são em JSON, no formato `{ "message": "..." }`. Por usar o
 
 | Status | Quando acontece                                                        |
 |--------|------------------------------------------------------------------------|
-| 400    | Id ou valor inválido, falha de validação, campo não permitido, JSON mal formado, busca sem editora ou capa ausente/em formato inválido |
+| 400    | Id ou valor inválido, falha de validação, campo não permitido, JSON mal formado, busca sem filtros ou com filtro inválido, ou capa ausente/em formato inválido |
 | 404    | Livro, autor ou rota não encontrados                                   |
 | 413    | Corpo da requisição grande demais ou capa acima de 2 MB                |
 | 429    | Limite de requisições excedido                                         |
@@ -259,3 +275,4 @@ A alternativa seria a **referência** (`ObjectId` + `ref` + `populate`), em que 
 
 - **Base do projeto:** curso da [Alura](https://www.alura.com.br/) *Node.js: criando uma API Rest com Express e MongoDB* (CRUD de livros e autores, Mongoose, MongoDB Atlas, embedding do autor no livro e busca por editora).
 - **Implementações próprias**, a partir dos temas do curso de back end da UTN: middlewares de tratamento de erros e 404, rate limit, validação com express-validator e de schema no Mongoose, e upload de capas com Multer e Supabase Storage.
+- **Melhorias não previstas no plano inicial**, também a partir dos temas do curso: busca de livros por título e, em desenvolvimento, demais filtros e paginação.

@@ -55,11 +55,19 @@ const validaAtualizacaoDeLivro = [
     resultadoDaValidacao
 ];
 
-const validaBuscaPorEditora = [
-    // isString também recusa o parâmetro repetido na URL, que chega como lista
-    query("editora")
-        .isString().withMessage("Informe uma editora na busca").bail()
-        .notEmpty({ ignore_whitespace: true }).withMessage("Informe uma editora na busca"),
+// filtro de texto da busca: se enviado, precisa ser um único texto não vazio
+// (isString também recusa o parâmetro repetido na URL, que chega como lista)
+const filtroDeTexto = (campo, nome) =>
+    query(campo).optional()
+        .isString().withMessage(`O filtro ${nome} deve ser informado uma única vez, em texto`).bail()
+        .notEmpty({ ignore_whitespace: true }).withMessage(`O filtro ${nome} não pode ficar em branco`).bail()
+        .isLength({ max: 150 }).withMessage(`O filtro ${nome} deve ter no máximo 150 caracteres`);
+
+const validaBuscaDeLivros = [
+    filtroDeTexto("editora", "editora"),
+    filtroDeTexto("titulo", "titulo"),
+    query().custom((_, { req }) => req.query.editora !== undefined || req.query.titulo !== undefined)
+        .withMessage("Informe ao menos um filtro: titulo ou editora"),
     resultadoDaValidacao
 ];
 
@@ -80,7 +88,7 @@ export {
     validaId,
     validaCadastroDeLivro,
     validaAtualizacaoDeLivro,
-    validaBuscaPorEditora,
+    validaBuscaDeLivros,
     validaCadastroDeAutor,
     validaAtualizacaoDeAutor
 };
